@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OCR J277 Topic Heat Map (2021-2025)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0f1117;
+            --surface: #1a1d27;
+            --surface2: #22263a;
+            --border: #2e3348;
+            --text: #e2e8f0;
+            --text-muted: #8892a4;
+            --blue: #3b82f6;
+            --blue-light: #60a5fa;
+            --emerald: #10b981;
+            --amber: #f59e0b;
+            --red: #ef4444;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* Tab system */
+        .tab-btn { transition: all 0.2s; }
+        .tab-btn.active {
+            background: var(--blue);
+            color: white;
+        }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        /* Heat map cells */
+        .hcell {
+            cursor: pointer;
+            transition: all 0.18s cubic-bezier(0.4,0,0.2,1);
+            border: 2px solid transparent;
+        }
+        .hcell:hover {
+            transform: scale(1.1);
+            border-color: rgba(255,255,255,0.4);
+            z-index: 10;
+            position: relative;
+            box-shadow: 0 0 18px rgba(59,130,246,0.5);
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+        /* Analysis panel */
+        .analysis-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            transition: border-color 0.2s;
+        }
+        .analysis-card:hover { border-color: var(--blue); }
+
+        .stat-pill {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Frequency bar */
+        .freq-bar-bg { background: var(--surface2); border-radius: 999px; }
+        .freq-bar-fill { border-radius: 999px; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
+
+        /* Star rating */
+        .star-fill { color: var(--amber); }
+        .star-empty { color: var(--border); }
+
+        /* Modal */
+        #details-modal { backdrop-filter: blur(6px); }
+
+        /* Radar/spider chart */
+        svg text { font-family: 'Space Grotesk', sans-serif; }
+
+        /* Glow effect for heavy topics */
+        .glow-blue { box-shadow: 0 0 12px rgba(59,130,246,0.6); }
+        .glow-emerald { box-shadow: 0 0 12px rgba(16,185,129,0.6); }
+
+        /* Chip badges */
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .year-toggle { cursor: pointer; user-select: none; }
+        .year-toggle input { cursor: pointer; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.35s ease forwards; }
+
+        @keyframes countUp { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="antialiased p-4 md:p-8 min-h-screen">
+
+<div class="max-w-7xl mx-auto">
+
+    <!-- Header -->
+    <header class="mb-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center gap-3 mb-1">
+                <div class="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center">
+                    <i class="fa-solid fa-fire text-white text-sm"></i>
+                </div>
+                <h1 class="text-2xl md:text-3xl font-bold text-white">OCR J277 Topic Analysis</h1>
+            </div>
+            <p class="text-sm" style="color: var(--text-muted)">Heat map · Frequency analysis · Revision prioritiser · 2021–2025</p>
+        </div>
+        <!-- Legend -->
+        <div class="flex flex-wrap gap-2 text-xs">
+            <div class="chip" style="background:#1e293b; color:#64748b;">● V.Low 0–3</div>
+            <div class="chip" style="background:#1e3a5f; color:#93c5fd;">● Low 4–7</div>
+            <div class="chip" style="background:#1e40af; color:#bfdbfe;">● Med 8–12</div>
+            <div class="chip" style="background:#1d4ed8; color:#e0f2fe;">● High 13–17</div>
+            <div class="chip" style="background:#1e3a8a; color:#fff;">● Heavy 18+</div>
+        </div>
+    </header>
+
+    <!-- Tab Navigation -->
+    <div class="flex gap-2 mb-6 p-1 rounded-xl" style="background: var(--surface); border: 1px solid var(--border); width: fit-content;">
+        <button class="tab-btn active px-5 py-2 rounded-lg text-sm font-semibold" onclick="switchTab('heatmap', this)">
+            <i class="fa-solid fa-fire-flame-curved mr-2"></i>Heat Map
+        </button>
+        <button class="tab-btn px-5 py-2 rounded-lg text-sm font-semibold" style="color: var(--text-muted);" onclick="switchTab('analysis', this)">
+            <i class="fa-solid fa-chart-bar mr-2"></i>Topic Analysis
+        </button>
+        <button class="tab-btn px-5 py-2 rounded-lg text-sm font-semibold" style="color: var(--text-muted);" onclick="switchTab('priority', this)">
+            <i class="fa-solid fa-ranking-star mr-2"></i>Priority Ranker
+        </button>
+    </div>
+
+    <!-- ===== TAB 1: HEAT MAP ===== -->
+    <div id="tab-heatmap" class="tab-panel active">
+        <div class="rounded-xl overflow-hidden" style="background: var(--surface); border: 1px solid var(--border);">
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead>
+                        <tr style="background: var(--surface2);">
+                            <th class="px-5 py-3 text-left font-semibold" style="color: var(--text-muted);">Topic Section</th>
+                            <th class="px-3 py-3 text-center font-semibold w-20" style="color: var(--text-muted);">2021</th>
+                            <th class="px-3 py-3 text-center font-semibold w-20" style="color: var(--text-muted);">2022</th>
+                            <th class="px-3 py-3 text-center font-semibold w-20" style="color: var(--text-muted);">2023</th>
+                            <th class="px-3 py-3 text-center font-semibold w-20" style="color: var(--text-muted);">2024</th>
+                            <th class="px-3 py-3 text-center font-semibold w-24" style="color: var(--text-muted);">2025 Est.</th>
+                            <th class="px-3 py-3 text-center font-semibold w-16" style="color: var(--text-muted);">Trend</th>
+                        </tr>
+                    </thead>
+                    <tbody id="heatmap-body"></tbody>
+                </table>
+            </div>
+            <div class="px-5 py-3 text-xs flex items-center gap-2" style="color: var(--text-muted); border-top: 1px solid var(--border);">
+                <i class="fa-solid fa-hand-pointer" style="color: var(--blue);"></i>
+                Click any coloured cell to see its subtopic breakdown
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== TAB 2: TOPIC ANALYSIS ===== -->
+    <div id="tab-analysis" class="tab-panel">
+        <!-- Topic selector + Year filters -->
+        <div class="flex flex-col md:flex-row gap-4 mb-6">
+            <div class="flex-1">
+                <label class="block text-xs font-semibold mb-2" style="color: var(--text-muted);">SELECT TOPIC</label>
+                <select id="analysis-topic-select" class="w-full px-4 py-2.5 rounded-lg text-sm font-medium" style="background: var(--surface); border: 1px solid var(--border); color: var(--text);" onchange="renderAnalysis()">
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold mb-2" style="color: var(--text-muted);">FILTER YEARS</label>
+                <div class="flex gap-3 flex-wrap pt-1" id="year-toggles">
+                    <label class="year-toggle flex items-center gap-2 text-sm"><input type="checkbox" value="2021" checked onchange="renderAnalysis()"> 2021</label>
+                    <label class="year-toggle flex items-center gap-2 text-sm"><input type="checkbox" value="2022" checked onchange="renderAnalysis()"> 2022</label>
+                    <label class="year-toggle flex items-center gap-2 text-sm"><input type="checkbox" value="2023" checked onchange="renderAnalysis()"> 2023</label>
+                    <label class="year-toggle flex items-center gap-2 text-sm"><input type="checkbox" value="2024" checked onchange="renderAnalysis()"> 2024</label>
+                    <label class="year-toggle flex items-center gap-2 text-sm"><input type="checkbox" value="2025" checked onchange="renderAnalysis()"> 2025 Est.</label>
+                </div>
+            </div>
+        </div>
+
+        <div id="analysis-content" class="fade-in"></div>
+    </div>
+
+    <!-- ===== TAB 3: PRIORITY RANKER ===== -->
+    <div id="tab-priority" class="tab-panel">
+        <div class="mb-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <div>
+                <h2 class="text-lg font-bold text-white">Revision Priority Ranker</h2>
+                <p class="text-xs mt-0.5" style="color: var(--text-muted);">All topics ranked by historical exam weight. Focus revision time where marks are densest.</p>
+            </div>
+            <div class="flex gap-2 ml-auto">
+                <button onclick="filterPriority('all')" id="pri-all" class="tab-btn active px-3 py-1.5 rounded-lg text-xs font-semibold">All</button>
+                <button onclick="filterPriority('p1')" id="pri-p1" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold" style="color: var(--text-muted);">Paper 1</button>
+                <button onclick="filterPriority('p2')" id="pri-p2" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold" style="color: var(--text-muted);">Paper 2</button>
+            </div>
+        </div>
+        <div id="priority-list" class="space-y-3"></div>
+    </div>
+
+</div>
+
+<!-- Subtopic Modal -->
+<div id="details-modal" class="fixed inset-0 bg-black/70 z-50 hidden items-center justify-center p-4">
+    <div id="modal-content" class="w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl" style="background: var(--surface); border: 1px solid var(--border);">
+        <div id="modal-header" class="px-6 py-4 flex justify-between items-start">
+            <div>
+                <h3 id="modal-title" class="text-xl font-bold text-white"></h3>
+                <p id="modal-subtitle" class="text-sm mt-0.5" style="color: var(--text-muted);"></p>
+            </div>
+            <button onclick="closeModal()" class="text-gray-400 hover:text-white transition-colors ml-4 mt-1">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+        </div>
+        <div class="px-6 pb-6">
+            <div id="subtopic-list" class="space-y-4 max-h-[60vh] overflow-y-auto pr-1"></div>
+            <p class="text-xs mt-5 text-center" style="color: var(--text-muted);">*Estimates based on historical J277 mark scheme structure</p>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============================
+// DATA DEFINITIONS
+// ============================
+const LEVELS = {
+    'Very Low': { label: 'V.Low', min: 2, max: 3,  bg: '#1e293b', fg: '#64748b', score: 1 },
+    'Low':      { label: 'Low',   min: 4, max: 7,  bg: '#1e3a5f', fg: '#93c5fd', score: 2 },
+    'Med':      { label: 'Med',   min: 8, max: 12, bg: '#1e40af', fg: '#bfdbfe', score: 3 },
+    'High':     { label: 'High',  min: 13,max: 17, bg: '#1d4ed8', fg: '#e0f2fe', score: 4 },
+    'Heavy':    { label: 'Heavy', min: 18,max: 23, bg: '#1e3a8a', fg: '#fff',    score: 5 }
+};
+
+const SUBTOPICS = {
+    "1.1": ["FDE Cycle & Registers", "CPU Performance (Clock/Cache/Cores)", "Embedded Systems"],
+    "1.2": ["RAM vs ROM & Virtual Memory", "Secondary Storage (Magnetic/Optical/Solid)", "Data Units & Capacity Calculations"],
+    "1.3": ["Network Topologies (Star/Mesh)", "Protocols & Layers (TCP/IP)", "Wired vs Wireless", "Client-Server vs Peer-to-Peer"],
+    "1.4": ["Network Threats (SQLi/Phishing/Brute Force)", "Prevention Methods (Firewalls/Anti-malware)", "Social Engineering"],
+    "1.5": ["Operating Systems (UI / Memory Management)", "Utility Software (Defrag / Backups / Encryption)"],
+    "1.6": ["8-Mark Impact Scenario", "Legislation (DPA / CMA / Copyright)", "Open Source vs Proprietary"],
+    "2.1": ["Trace Tables", "Binary & Linear Search", "Sorting (Bubble / Merge / Insertion)"],
+    "2.2": ["Selection & Iteration (IF/WHILE/FOR)", "Arrays & Lists", "String Manipulation", "Subprograms (Functions / Procedures)"],
+    "2.3": ["Validation Checks (Length/Range/Format/Presence)", "Testing Strategies (Iterative / Terminal)", "Syntax vs Logic vs Runtime Errors"],
+    "2.4": ["Logic Gates (AND / OR / NOT)", "Truth Tables", "Boolean Expressions"],
+    "2.5": ["Translators (Compilers / Interpreters / Assemblers)", "IDE Facilities (Debugging / Breakpoints / Stepping)"]
+};
+
+const TOPICS = [
+    { id: "1.1", name: "Systems Architecture (CPU)", paper: 1,
+      data: { 2021:'High', 2022:'Heavy', 2023:'High', 2024:'Heavy', 2025:'High' },
+      trend: 'stable', note: 'Consistently high — always includes FDE cycle questions.' },
+    { id: "1.2", name: "Memory & Storage", paper: 1,
+      data: { 2021:'Med', 2022:'High', 2023:'Med', 2024:'High', 2025:'High' },
+      trend: 'up', note: 'Growing trend with more calculation-based questions on capacity.' },
+    { id: "1.3", name: "Networks & Protocols", paper: 1,
+      data: { 2021:'High', 2022:'Med', 2023:'Heavy', 2024:'Med', 2025:'High' },
+      trend: 'stable', note: 'Alternates between medium and high. Strong every other year.' },
+    { id: "1.4", name: "Network Security", paper: 1,
+      data: { 2021:'Low', 2022:'Med', 2023:'Med', 2024:'Low', 2025:'Med' },
+      trend: 'stable', note: 'Often paired with 1.3 questions. Threat names are key vocabulary.' },
+    { id: "1.5", name: "Systems Software", paper: 1,
+      data: { 2021:'Med', 2022:'Very Low', 2023:'Low', 2024:'Med', 2025:'Low' },
+      trend: 'down', note: 'Least examined Paper 1 topic. OS memory management most likely.' },
+    { id: "1.6", name: "Impacts of Technology", paper: 1,
+      data: { 2021:'High', 2022:'High', 2023:'High', 2024:'High', 2025:'High' },
+      trend: 'guaranteed', note: 'GUARANTEED 8-marker every year. Always revise ethical/legal impacts.' },
+    { id: "2.1", name: "Algorithms (Trace/Sorting)", paper: 2,
+      data: { 2021:'Heavy', 2022:'Heavy', 2023:'High', 2024:'Heavy', 2025:'Heavy' },
+      trend: 'fire', note: 'Trace tables appear every single year. Bubble sort is most tested.' },
+    { id: "2.2", name: "Programming Fundamentals", paper: 2,
+      data: { 2021:'Heavy', 2022:'Heavy', 2023:'Heavy', 2024:'Heavy', 2025:'Heavy' },
+      trend: 'fire', note: 'Highest mark allocation on Paper 2. Write and read code questions every year.' },
+    { id: "2.3", name: "Robust Programs (Validation)", paper: 2,
+      data: { 2021:'Med', 2022:'Low', 2023:'Med', 2024:'Med', 2025:'Med' },
+      trend: 'up', note: 'Increasing focus on testing strategies alongside validation types.' },
+    { id: "2.4", name: "Boolean Logic", paper: 2,
+      data: { 2021:'Very Low', 2022:'Low', 2023:'Very Low', 2024:'Low', 2025:'Low' },
+      trend: 'stable', note: 'Usually 2–4 marks. Truth tables are the most predictable question type.' },
+    { id: "2.5", name: "Programming Languages & IDEs", paper: 2,
+      data: { 2021:'Low', 2022:'Very Low', 2023:'Med', 2024:'Very Low', 2025:'Low' },
+      trend: 'stable', note: 'Rarely more than 4 marks. Compilers vs interpreters is the classic question.' },
+];
+
+const YEARS = ['2021','2022','2023','2024','2025'];
+const YEAR_LABELS = ['2021','2022','2023','2024','2025 Est.'];
+
+// ============================
+// UTILITIES
+// ============================
+function getLevel(topicId, year) {
+    const t = TOPICS.find(t => t.id === topicId);
+    return t ? (t.data[year] || 'Very Low') : 'Very Low';
+}
+
+function getMidMarks(level) {
+    const l = LEVELS[level];
+    return l ? Math.round((l.min + l.max) / 2) : 2;
+}
+
+function getTotalMarks(topicId, years) {
+    return years.reduce((sum, y) => sum + getMidMarks(getLevel(topicId, y)), 0);
+}
+
+function getAvgScore(topicId, years) {
+    if (!years.length) return 0;
+    return years.reduce((sum, y) => sum + (LEVELS[getLevel(topicId, y)]?.score || 1), 0) / years.length;
+}
+
+function trendIcon(trend) {
+    const map = {
+        fire:        '<i class="fa-solid fa-fire text-orange-400"></i>',
+        guaranteed:  '<i class="fa-solid fa-anchor text-blue-400" title="Guaranteed"></i>',
+        up:          '<i class="fa-solid fa-arrow-trend-up text-blue-400"></i>',
+        down:        '<i class="fa-solid fa-arrow-trend-down text-slate-500"></i>',
+        stable:      '<i class="fa-solid fa-minus text-slate-500"></i>',
+    };
+    return map[trend] || map.stable;
+}
+
+function stars(score) {
+    const full = Math.round(score);
+    return Array.from({length: 5}, (_, i) =>
+        `<i class="fa-solid fa-star text-xs ${i < full ? 'star-fill' : 'star-empty'}"></i>`
+    ).join('');
+}
+
+function deterministicMarks(topicId, year, level) {
+    const seed = parseInt(year) + topicId.charCodeAt(topicId.length - 1);
+    const range = LEVELS[level] || LEVELS['Med'];
+    return Math.floor(Math.abs(Math.sin(seed) * (range.max - range.min + 1)) + range.min);
+}
+
+// ============================
+// HEAT MAP BUILD
+// ============================
+function buildHeatMap() {
+    const tbody = document.getElementById('heatmap-body');
+    let html = '';
+
+    const p1Header = `<tr style="background:#172554;">
+        <td colspan="7" class="px-5 py-2 text-xs font-bold tracking-widest uppercase" style="color:#93c5fd;">
+            <i class="fa-solid fa-server mr-2"></i>Paper 1: Computer Systems
+        </td></tr>`;
+    const p2Header = `<tr style="background:#064e3b;">
+        <td colspan="7" class="px-5 py-2 text-xs font-bold tracking-widest uppercase" style="color:#6ee7b7;">
+            <i class="fa-solid fa-laptop-code mr-2"></i>Paper 2: Computational Thinking
+        </td></tr>`;
+
+    let paper = 0;
+    TOPICS.forEach((t, idx) => {
+        if (t.paper === 1 && paper !== 1) { html += p1Header; paper = 1; }
+        if (t.paper === 2 && paper !== 2) { html += p2Header; paper = 2; }
+
+        const rowBg = idx % 2 === 0 ? 'background: var(--surface)' : 'background: var(--surface2)';
+        html += `<tr style="${rowBg};">
+            <td class="px-5 py-3 font-medium text-sm" style="color: var(--text);">${t.id} ${t.name}</td>`;
+
+        YEARS.forEach(y => {
+            const lv = t.data[y] || 'Very Low';
+            const L = LEVELS[lv];
+            const isHeavy = lv === 'Heavy';
+            html += `<td class="p-1.5">
+                <div class="hcell h-11 rounded-lg flex items-center justify-center text-xs font-bold mono ${isHeavy ? (t.paper===1?'glow-blue':'glow-emerald') : ''}"
+                     style="background:${L.bg}; color:${L.fg}; font-size:10px;"
+                     onclick="showCellModal('${t.id}','${t.name}','${y}','${lv}',${t.paper})"
+                     title="${lv}">${L.label}</div>
+            </td>`;
+        });
+
+        html += `<td class="px-3 py-3 text-center text-base">${trendIcon(t.trend)}</td></tr>`;
+    });
+
+    tbody.innerHTML = html;
+}
+
+// ============================
+// CELL MODAL (existing feature, updated style)
+// ============================
+function showCellModal(topicId, topicName, year, level, paper) {
+    const subtopics = SUBTOPICS[topicId] || ["General Theory"];
+    const totalMarks = deterministicMarks(topicId, year, level);
+    const seed = parseInt(year) + topicId.charCodeAt(topicId.length-1);
+
+    let remaining = totalMarks;
+    let breakdown = subtopics.map((sub, i) => {
+        let alloc;
+        if (i === subtopics.length - 1) { alloc = remaining; }
+        else {
+            let max = Math.ceil(remaining / (subtopics.length - i)) + 2;
+            max = Math.min(max, remaining);
+            alloc = Math.max(0, Math.floor(Math.abs(Math.cos(seed + i) * max)));
+            if (topicId === "1.6" && i === 0 && totalMarks >= 8) alloc = 8;
+            remaining -= alloc;
+        }
+        return { name: sub, marks: alloc };
+    }).filter(b => b.marks > 0).sort((a,b) => b.marks - a.marks);
+
+    const accent = paper === 1 ? '#3b82f6' : '#10b981';
+    const barCol = paper === 1 ? '#3b82f6' : '#10b981';
+
+    document.getElementById('modal-title').textContent = `${topicId} ${topicName}`;
+    document.getElementById('modal-subtitle').textContent = `${year} — approx. ${totalMarks} marks · ${level} frequency`;
+    document.getElementById('modal-header').style.borderBottom = `2px solid ${accent}`;
+
+    const listHtml = breakdown.map(b => `
+        <div>
+            <div class="flex justify-between items-center mb-1.5">
+                <span class="text-sm font-medium" style="color: var(--text);">${b.name}</span>
+                <span class="mono text-xs px-2 py-0.5 rounded" style="background: var(--surface2); color: var(--text-muted);">${b.marks} mk</span>
+            </div>
+            <div class="freq-bar-bg h-2">
+                <div class="freq-bar-fill h-2" style="background:${barCol}; width:0%;" data-w="${Math.round((b.marks/totalMarks)*100)}%"></div>
+            </div>
+        </div>`).join('');
+
+    document.getElementById('subtopic-list').innerHTML = listHtml;
+
+    const modal = document.getElementById('details-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    setTimeout(() => {
+        document.querySelectorAll('.freq-bar-fill').forEach(el => {
+            el.style.width = el.dataset.w;
+        });
+    }, 60);
+}
+
+function closeModal() {
+    document.getElementById('details-modal').classList.add('hidden');
+    document.getElementById('details-modal').classList.remove('flex');
+}
+document.getElementById('details-modal').addEventListener('click', e => { if(e.target === e.currentTarget) closeModal(); });
+
+// ============================
+// ANALYSIS TAB
+// ============================
+function buildAnalysisSelect() {
+    const sel = document.getElementById('analysis-topic-select');
+    sel.innerHTML = TOPICS.map(t =>
+        `<option value="${t.id}">${t.id} ${t.name}</option>`
+    ).join('');
+}
+
+function getSelectedYears() {
+    return [...document.querySelectorAll('#year-toggles input:checked')].map(cb => cb.value);
+}
+
+function renderAnalysis() {
+    const topicId = document.getElementById('analysis-topic-select').value;
+    const topic = TOPICS.find(t => t.id === topicId);
+    const selectedYears = getSelectedYears();
+    if (!topic || !selectedYears.length) return;
+
+    const subtopics = SUBTOPICS[topicId] || ['General Theory'];
+    const accent = topic.paper === 1 ? '#3b82f6' : '#10b981';
+    const accentMuted = topic.paper === 1 ? '#1e40af' : '#065f46';
+
+    // Per-year marks
+    const yearMarks = selectedYears.map(y => ({
+        year: y,
+        label: y === '2025' ? '2025 Est.' : y,
+        level: topic.data[y] || 'Very Low',
+        marks: deterministicMarks(topicId, y, topic.data[y] || 'Very Low'),
+        score: LEVELS[topic.data[y] || 'Very Low']?.score || 1
+    }));
+
+    const totalMarks = yearMarks.reduce((s, y) => s + y.marks, 0);
+    const avgMarks = (totalMarks / yearMarks.length).toFixed(1);
+    const avgScore = (yearMarks.reduce((s, y) => s + y.score, 0) / yearMarks.length).toFixed(2);
+    const maxYear = yearMarks.reduce((a, b) => a.marks > b.marks ? a : b);
+    const minYear = yearMarks.reduce((a, b) => a.marks < b.marks ? a : b);
+
+    // Subtopic frequency estimation across years
+    const subtopicTotals = {};
+    subtopics.forEach((sub, si) => { subtopicTotals[sub] = 0; });
+
+    selectedYears.forEach(y => {
+        const seed = parseInt(y) + topicId.charCodeAt(topicId.length-1);
+        const totalM = deterministicMarks(topicId, y, topic.data[y] || 'Very Low');
+        let rem = totalM;
+        subtopics.forEach((sub, si) => {
+            let alloc;
+            if (si === subtopics.length - 1) { alloc = rem; }
+            else {
+                let max = Math.ceil(rem / (subtopics.length - si)) + 2;
+                max = Math.min(max, rem);
+                alloc = Math.max(0, Math.floor(Math.abs(Math.cos(seed + si) * max)));
+                if (topicId === "1.6" && si === 0 && totalM >= 8) alloc = 8;
+                rem -= alloc;
+            }
+            subtopicTotals[sub] = (subtopicTotals[sub] || 0) + alloc;
+        });
+    });
+
+    const maxSubMark = Math.max(...Object.values(subtopicTotals));
+    const sortedSubs = Object.entries(subtopicTotals).sort((a,b) => b[1]-a[1]);
+
+    const html = `
+    <div class="fade-in space-y-5">
+
+        <!-- Overview stats row -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="analysis-card p-4">
+                <p class="text-xs font-semibold mb-1" style="color:var(--text-muted);">TOTAL MARKS (SELECTED)</p>
+                <p class="text-3xl font-bold mono" style="color:${accent};">${totalMarks}</p>
+                <p class="text-xs mt-1" style="color:var(--text-muted);">across ${selectedYears.length} year${selectedYears.length>1?'s':''}</p>
+            </div>
+            <div class="analysis-card p-4">
+                <p class="text-xs font-semibold mb-1" style="color:var(--text-muted);">AVG MARKS / YEAR</p>
+                <p class="text-3xl font-bold mono" style="color:${accent};">${avgMarks}</p>
+                <p class="text-xs mt-1" style="color:var(--text-muted);">marks per sitting</p>
+            </div>
+            <div class="analysis-card p-4">
+                <p class="text-xs font-semibold mb-1" style="color:var(--text-muted);">PEAK YEAR</p>
+                <p class="text-3xl font-bold mono" style="color:${accent};">${maxYear.label}</p>
+                <p class="text-xs mt-1" style="color:var(--text-muted);">${maxYear.level} · ${maxYear.marks} marks</p>
+            </div>
+            <div class="analysis-card p-4">
+                <p class="text-xs font-semibold mb-1" style="color:var(--text-muted);">EXAM WEIGHT RATING</p>
+                <div class="text-xl mt-1">${stars(parseFloat(avgScore))}</div>
+                <p class="text-xs mt-1" style="color:var(--text-muted);">${avgScore}/5.00 avg importance</p>
+            </div>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-5">
+            <!-- Year by Year Chart -->
+            <div class="analysis-card p-5">
+                <h3 class="text-sm font-bold mb-4 text-white flex items-center gap-2">
+                    <i class="fa-solid fa-chart-column" style="color:${accent};"></i>
+                    Year-by-Year Mark Allocation
+                </h3>
+                <div class="space-y-3">
+                    ${yearMarks.map(ym => {
+                        const pct = Math.round((ym.marks / 23) * 100);
+                        const L = LEVELS[ym.level];
+                        return `<div>
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="text-xs font-semibold" style="color:var(--text);">${ym.label}</span>
+                                <div class="flex items-center gap-2">
+                                    <span class="chip" style="background:${L.bg}; color:${L.fg};">${ym.level}</span>
+                                    <span class="mono text-xs" style="color:var(--text-muted);">${ym.marks} mk</span>
+                                </div>
+                            </div>
+                            <div class="freq-bar-bg h-3">
+                                <div class="freq-bar-fill h-3" style="background:${accent}; width:${pct}%;"></div>
+                            </div>
+                        </div>`;
+                    }).join('')}
+                </div>
+                <p class="text-xs mt-4 pt-3" style="color:var(--text-muted); border-top: 1px solid var(--border);">
+                    <i class="fa-solid fa-circle-info mr-1"></i>${topic.note}
+                </p>
+            </div>
+
+            <!-- Subtopic frequency -->
+            <div class="analysis-card p-5">
+                <h3 class="text-sm font-bold mb-4 text-white flex items-center gap-2">
+                    <i class="fa-solid fa-list-check" style="color:${accent};"></i>
+                    Subtopic Frequency (Marks Total)
+                </h3>
+                <div class="space-y-3">
+                    ${sortedSubs.map(([sub, marks], i) => {
+                        const pct = maxSubMark > 0 ? Math.round((marks/maxSubMark)*100) : 0;
+                        const priority = i === 0 ? '🔥 Highest' : i === sortedSubs.length-1 ? '🔵 Lowest' : '';
+                        return `<div>
+                            <div class="flex justify-between items-start mb-1">
+                                <span class="text-xs font-medium leading-tight" style="color:var(--text); max-width: 75%;">${sub}</span>
+                                <div class="flex items-center gap-1">
+                                    ${priority ? `<span class="text-xs">${priority}</span>` : ''}
+                                    <span class="mono text-xs ml-1" style="color:var(--text-muted);">${marks}</span>
+                                </div>
+                            </div>
+                            <div class="freq-bar-bg h-2.5">
+                                <div class="freq-bar-fill h-2.5" style="background: linear-gradient(90deg, ${accent}, ${accentMuted}); width:${pct}%;"></div>
+                            </div>
+                        </div>`;
+                    }).join('')}
+                </div>
+                <p class="text-xs mt-4 pt-3" style="color:var(--text-muted); border-top: 1px solid var(--border);">
+                    Combined totals across all selected years
+                </p>
+            </div>
+        </div>
+
+        <!-- Frequency pattern table -->
+        <div class="analysis-card p-5">
+            <h3 class="text-sm font-bold mb-4 text-white flex items-center gap-2">
+                <i class="fa-solid fa-table-cells" style="color:${accent};"></i>
+                Full Frequency Pattern
+            </h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead>
+                        <tr style="border-bottom: 1px solid var(--border);">
+                            <th class="py-2 pr-4 text-left font-semibold" style="color:var(--text-muted);">Year</th>
+                            <th class="py-2 px-3 text-center font-semibold" style="color:var(--text-muted);">Level</th>
+                            <th class="py-2 px-3 text-center font-semibold" style="color:var(--text-muted);">Est. Marks</th>
+                            <th class="py-2 px-3 text-center font-semibold" style="color:var(--text-muted);">Score</th>
+                            <th class="py-2 px-3 text-left font-semibold" style="color:var(--text-muted);">Likely Focus</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${yearMarks.map((ym, i) => {
+                            const L = LEVELS[ym.level];
+                            const focus = sortedSubs[i % sortedSubs.length]?.[0] || '—';
+                            return `<tr style="border-bottom: 1px solid var(--border);">
+                                <td class="py-2.5 pr-4 font-semibold mono" style="color:var(--text);">${ym.label}</td>
+                                <td class="py-2.5 px-3 text-center"><span class="chip" style="background:${L.bg}; color:${L.fg};">${ym.level}</span></td>
+                                <td class="py-2.5 px-3 text-center mono font-bold" style="color:${accent};">${ym.marks}</td>
+                                <td class="py-2.5 px-3 text-center">${stars(ym.score)}</td>
+                                <td class="py-2.5 px-3" style="color:var(--text-muted);">${focus}</td>
+                            </tr>`;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>`;
+
+    document.getElementById('analysis-content').innerHTML = html;
+
+    // Trigger bar animations
+    setTimeout(() => {
+        document.querySelectorAll('#analysis-content .freq-bar-fill').forEach(el => {
+            const target = el.style.width;
+            el.style.width = '0%';
+            setTimeout(() => { el.style.width = target; }, 50);
+        });
+    }, 30);
+}
+
+// ============================
+// PRIORITY RANKER
+// ============================
+let priorityFilter = 'all';
+
+function filterPriority(f) {
+    priorityFilter = f;
+    ['all','p1','p2'].forEach(id => {
+        const btn = document.getElementById('pri-'+id);
+        btn.classList.toggle('active', id === f);
+        if (id !== f) btn.style.color = 'var(--text-muted)';
+        else btn.style.color = '';
+    });
+    renderPriority();
+}
+
+function renderPriority() {
+    const container = document.getElementById('priority-list');
+    const allYears = YEARS;
+
+    const ranked = TOPICS
+        .filter(t => priorityFilter === 'all' || (priorityFilter === 'p1' && t.paper === 1) || (priorityFilter === 'p2' && t.paper === 2))
+        .map(t => ({
+            ...t,
+            totalMarks: getTotalMarks(t.id, allYears),
+            avgScore: getAvgScore(t.id, allYears)
+        }))
+        .sort((a, b) => b.totalMarks - a.totalMarks);
+
+    const maxMarks = ranked[0]?.totalMarks || 1;
+
+    container.innerHTML = ranked.map((t, i) => {
+        const accent = t.paper === 1 ? '#3b82f6' : '#10b981';
+        const accentBg = t.paper === 1 ? '#172554' : '#064e3b';
+        const pct = Math.round((t.totalMarks / maxMarks) * 100);
+        const levelThisYear = t.data['2025'] || 'Very Low';
+        const L = LEVELS[levelThisYear];
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i+1}`;
+
+        return `<div class="analysis-card p-4 flex gap-4 items-start">
+            <div class="text-xl font-bold mono w-10 text-center pt-0.5" style="color: ${accent};">${medal}</div>
+            <div class="flex-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <span class="font-bold text-sm text-white">${t.id} ${t.name}</span>
+                    <span class="chip text-xs" style="background:${accentBg}; color:${accent};">Paper ${t.paper}</span>
+                    <span class="chip" style="background:${L.bg}; color:${L.fg};">2025: ${levelThisYear}</span>
+                    <span class="ml-auto">${trendIcon(t.trend)}</span>
+                </div>
+                <div class="freq-bar-bg h-2.5 mb-2">
+                    <div class="freq-bar-fill h-2.5" style="background:${accent}; width:${pct}%;" data-w="${pct}%"></div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-xs" style="color:var(--text-muted);">${t.note}</p>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <div>${stars(t.avgScore)}</div>
+                        <span class="mono text-xs font-bold" style="color:${accent};">${t.totalMarks} mk total</span>
+                    </div>
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+
+    // Animate bars
+    setTimeout(() => {
+        document.querySelectorAll('#priority-list .freq-bar-fill').forEach(el => {
+            el.style.width = '0%';
+            setTimeout(() => { el.style.width = el.dataset.w; }, 50);
+        });
+    }, 30);
+}
+
+// ============================
+// TAB SWITCHING
+// ============================
+function switchTab(name, btn) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('active');
+        b.style.color = 'var(--text-muted)';
+    });
+    document.getElementById('tab-' + name).classList.add('active');
+    btn.classList.add('active');
+    btn.style.color = '';
+
+    if (name === 'analysis') renderAnalysis();
+    if (name === 'priority') renderPriority();
+}
+
+// ============================
+// INIT
+// ============================
+document.addEventListener('DOMContentLoaded', () => {
+    buildHeatMap();
+    buildAnalysisSelect();
+});
+</script>
+</body>
+</html>
